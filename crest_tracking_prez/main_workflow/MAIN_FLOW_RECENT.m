@@ -14,8 +14,8 @@ if ~exist(matDataDir,'dir'); mkdir(matDataDir); end
 % INPUT
 year = 2013;
 tower = 'south'; % 2021: 'north' or 'south'
-runTag    = '';    % set to '' for real runs (prevents overwriting saved outputs), or '_test'
-maxFrames = Inf;        % used for test runs; set to 'Inf' for full videos
+runTag    = '_test';    % set to '' for real runs (prevents overwriting saved outputs), or '_test'
+maxFrames = 100;        % used for test runs; set to 'Inf' for full videos
 
 enhance_image = false;    % INPUT: true = water/foam contrast enhancement (Carini et al.)
 foamFrame = 1;    % frame used to set the foam/water threshold for glare at start, if n/a set = 1

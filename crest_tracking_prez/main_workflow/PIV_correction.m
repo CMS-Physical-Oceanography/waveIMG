@@ -2,12 +2,12 @@
 %  PIV correction pipeline: video-derived celerity, apply PIV, bathy comparison, error plots
 
 %% USER INPUT
-year_str   = '2021';
-runDate    = '20210829';        % yyyymmdd of the video run
-hourStr    = '1300';            % hhmm
-camera     = 'NorthTower21';      % 2021: 'NorthTower21' | 'SouthTower21'
+year_str   = '2013';
+runDate    = '20131001';        % yyyymmdd of the video run
+hourStr    = '1100';            % hhmm
+camera     = 'rod13';      % 2021: 'NorthTower21' | 'SouthTower21'
                                 % 2013: 'rod13'  (prefix of the saved .mat)
-surveyDate = '20210830';        % yyyymmdd of bathy survey to use; '' = same day as runDate
+surveyDate = '20131002';        % yyyymmdd of bathy survey to use; '' = same day as runDate
 
 bin_size = 5;          % m
 piv_bin  = minutes(2);
