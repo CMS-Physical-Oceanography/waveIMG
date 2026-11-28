@@ -2,13 +2,13 @@
 % BATHY INVERSION  Loads video-derived celerity + survey bathy for 1 hour, inverts celerity to depth, & comparison plots.
 
 %% USER INPUT
-year_str   = '2018';
-runDate    = '20180920';        % yyyymmdd of the video run
-hourStr    = '1000';            % hhmm
-camera     = 'SouthTower18';      % 2018/21: 'NorthTowerXX' | 'SouthTowerXX' ; XX = 18, 21
+year_str   = '2013';
+runDate    = '20131002';        % yyyymmdd of the video run
+hourStr    = '1200';            % hhmm
+camera     = 'rod13';      % 2018/21: 'NorthTowerXX' | 'SouthTowerXX' ; XX = 18, 21
                                 % 2013: 'rod13'  (prefix of the saved .mat)
 
-surveyDate = '20180919';        % yyyymmdd of bathy survey to use; '' = same day as runDate
+surveyDate = '20131002';        % yyyymmdd of bathy survey to use; '' = same day as runDate
 
 bin_size = 5;    % m
 min_pts  = 3;    % min survey pts per bin                % changed from 5 (original) to 3 !!!!!!

@@ -14,19 +14,23 @@ if ~exist(matDataDir,'dir'); mkdir(matDataDir); end
 % INPUT
 year = 2013;
 tower = 'south'; % 2021: 'north' or 'south'
-runTag    = '_test';    % set to '' for real runs (prevents overwriting saved outputs), or '_test'
-maxFrames = 100;        % used for test runs; set to 'Inf' for full videos
+runTag    = '_tideGrid';    % set to '' for real runs (prevents overwriting saved outputs), or '_test'
+maxFrames = Inf;        % used for test runs; set to 'Inf' for full videos
 
 enhance_image = false;    % INPUT: true = water/foam contrast enhancement (Carini et al.)
 foamFrame = 1;    % frame used to set the foam/water threshold for glare at start, if n/a set = 1
+
+%%%%%
+tide_correct = true;    % INPUT: true = rectify at measured water level (NOAA 8651370, NAVD88); false = z = 0
+tzOffset     = hours(4);   % hours to add to filename time to get EDT
 
 if enhance_image; runTag = [runTag '_enh']; end    % enhanced runs get their own file names
 
 switch year
     case 2013 
         IDs      = {'rod13'};
-        dateTag  = '20131020';        % folder prefix, yyyymmdd
-        hourList = 0900;              % -> 20131024_12
+        dateTag  = '20131002';        % folder prefix, yyyymmdd
+        hourList = 1200;              % -> 20131024_12
         numFiles = 12;                 % each vid is 5 mins, so set to 12 for full hour run
         startIdx = 1;
 
@@ -64,6 +68,12 @@ end
 for year_ID = 1:length(IDs)
     ID = IDs{year_ID};
     [info, icp, beta0] = define_camera_parameters_new(ID);
+
+    %%%%%%%
+    if tide_correct
+        d0 = datetime(dateTag(1:8), 'InputFormat', 'yyyyMMdd');
+        [tideTime, tideZ] = load_FRF_waterlevels(datestr(d0-1,'yyyymmdd'), datestr(d0+1,'yyyymmdd'));  % datenum GMT, m NAVD88
+    end
 
     if ~exist(info.base_dir, 'dir')
         error('Video drive not found at %s. Is it plugged in?', info.base_dir);
@@ -133,8 +143,8 @@ for hourVal = hourList
     X        = info.X_min:info.X_res:info.X_max;
     Y        = info.Y_min:info.Y_res:info.Y_max;
     [xx, yy] = meshgrid(X, Y);
-    z_tide   = zeros(size(xx));
-    [Uint, Vint] = getUVfromXYZ(xx, yy, z_tide, icp, beta0);
+    % z_tide   = zeros(size(xx));
+    % [Uint, Vint] = getUVfromXYZ(xx, yy, z_tide, icp, beta0);
     Pnon     = 0.15;
 
 % in-situ sensors, not rlly used...
@@ -195,6 +205,18 @@ W_front_store    = cell(1, numberVideoFrames);
 rectified_frames = cell(1, numberVideoFrames);
 crest_summary    = cell(1, numberVideoFrames);
 totalFramesNeeded = min(numberVideoFrames + 2, maxFrames);
+
+% rectification grid for this video (tide-corrected or z = 0) %%%%%%%%%%%%%%
+if tide_correct
+    tMid    = fileStartStamp + tzOffset + seconds(vid.Duration/2);   % middle of this video
+    tideNow = interp1(tideTime, tideZ, datenum(tMid), 'linear');
+    fprintf('  water level = %.2f m NAVD88 (%s GMT)\n', tideNow, datestr(tMid));
+else
+    tideNow = 0;
+end
+z_tide = tideNow * ones(size(xx));
+[Uint, Vint] = getUVfromXYZ(xx, yy, z_tide, icp, beta0);
+sensors.tide(fnum) = tideNow;
 
 
 % land mask: land = region that never changes (motion-based, lighting-independent) 11/13

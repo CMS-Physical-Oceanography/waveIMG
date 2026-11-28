@@ -13,7 +13,7 @@ runDate    = '20131001';     % yyyymmdd
 hourStr    = '1100';         % hhmm
 camID      = 'rod13';
 camera     = 'rod13';        % prefix of the saved MAIN_FLOW .mat ('rod13', 'NorthTower21', ...)
-tStart     = 240;             % s after the top of the hour (stamp clock)
+tStart     = 0;             % s after the top of the hour (stamp clock)
 tDur       = 500;            % s to animate
 localTZ    = 'America/New_York';   % the clock burned into the video (EDT in Oct 2013)
 saveVideo  = false;          % true = write the animation to an mp4 in tempdir
@@ -257,7 +257,7 @@ if ~isempty(vw2); close(vw2); fprintf('Saved %s\n', fullfile(vw2.Path, vw2.Filen
 %% DIAGNOSTIC: P(breaking) at the sensor vs pressure (stamp clock, optional lag on pressure)
 %   Uses the CNN maps already computed for the animation (PR, tF), so the window is tStart to tStart+tDur.
 rP   = 1.5;                                                         % m, radius for the area-averaged probability
-lagP = -3;                                                           % s, shift added to the pressure time axis
+lagP = 3.5;                                                           % s, shift added to the pressure time axis
                                                                     %    + = pressure drawn LATER, - = EARLIER
 if o.x < X(1) || o.x > X(end) || o.y < Y(1) || o.y > Y(end)
     error('p%02d (x = %.1f, y = %.1f) is outside the camera grid', animSensor, o.x, o.y);
