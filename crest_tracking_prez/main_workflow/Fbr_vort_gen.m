@@ -2,15 +2,15 @@
 
 %% USER INPUT
 year_str   = '2013';
-runDate    = '20131002';        % yyyymmdd of the video run
-hourStr    = '1200';            % hhmm
+runDate    = '20131001';        % yyyymmdd of the video run
+hourStr    = '1100';            % hhmm
 camera     = 'rod13';      % 2021: 'NorthTower21' | 'SouthTower21'
                                 % 2013: 'rod13'  (prefix of the saved .mat)
 
 ens_surveyDate = '20131002';   % yyyymmdd of the bathy survey; for ensemble section
 
 
-data_source = 'raw';            % 'raw' or 'piv'
+data_source = 'piv';            % 'raw' or 'piv'
 
 bin_size = 5;          % m
 piv_bin  = minutes(2);
@@ -241,22 +241,22 @@ for r = 1:length(y_centers)
     end
 end
 
-% %% Fbr magnitude map plot
-% 
-% figure
-% h = imagesc(x_centers,y_centers,Fbr_mag_grid);
-% set(h,'AlphaData',~isnan(Fbr_mag_grid))
-% set(gca,'YDir','normal')
-% axis tight
-% box on
-% grid minor
-% cb = colorbar; cb.Label.String = 'F_{br,xc} [ms^{-2}]';
-% cmocean('-thermal');
-% caxis([0 0.5]);
-% xlabel('Cross-shore [m]')
-% ylabel('Alongshore [m]')
-% title(sprintf('F_{br,xc} Magnitude - %s',dateTimeLabel), 'FontSize', 15)
-% xlim([90 170]); ylim([610 835])
+%% Fbr magnitude map plot
+
+figure
+h = imagesc(x_centers,y_centers,Fbr_mag_grid);
+set(h,'AlphaData',~isnan(Fbr_mag_grid))
+set(gca,'YDir','normal')
+axis tight
+box on
+grid minor
+cb = colorbar; cb.Label.String = 'F_{br,xc} [ms^{-2}]';
+cmocean('-thermal');
+caxis([0 0.5]);
+xlabel('Cross-shore [m]')
+ylabel('Alongshore [m]')
+title(sprintf('F_{br,xc} Magnitude - %s',dateTimeLabel), 'FontSize', 15)
+xlim([90 170]); ylim([610 835])
 % 
 % % Fbr direction map plot
 % 

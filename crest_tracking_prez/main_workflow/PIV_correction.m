@@ -548,8 +548,9 @@ box on
 set(gca,'YDir','normal')
 xlabel('x (m)'); ylabel('y (m)')
 xlim([min(FX(:)) max(FX(:))]); ylim([min(FY(:)) max(FY(:))])
-title(sprintf('PIV Surface Currents - %s %s', dateLabel, string(t_piv(k),'HH:mm')), 'FontSize',12);
-xlim([75 165]); ylim([600 830])
+% title(sprintf('PIV Surface Currents - %s %s', dateLabel, string(t_piv(k),'HH:mm')), 'FontSize',12);
+title('PIV Surface Currents 10/2/2013 12:00')
+xlim([78 165]); ylim([600 830])
 
 % reference vector (scale-matched to the field arrows above)
 qx0 = min(FX(:)) + 0.08*range(FX(:));
@@ -600,7 +601,7 @@ cb = colorbar; cb.Label.String = '\nabla \times c_{PIV} [s^{-1}]';
 cb.Label.Interpreter = 'tex';
 xlabel('Cross-shore [m]')
 ylabel('Alongshore [m]')
-title('PIV Surface Current Vorticity', FontSize=15)
+title('PIV Surface Current Vorticity', FontSize=12)
 % xlim([85 170]); ylim([623 827])
 xlim([70 200]); ylim([650 1100])
 clim([-.05 .05])

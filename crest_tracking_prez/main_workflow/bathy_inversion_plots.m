@@ -3,8 +3,8 @@
 
 %% USER INPUT
 year_str   = '2013';
-runDate    = '20131002';        % yyyymmdd of the video run
-hourStr    = '1200';            % hhmm
+runDate    = '20131001';        % yyyymmdd of the video run
+hourStr    = '1100';            % hhmm
 camera     = 'rod13';      % 2018/21: 'NorthTowerXX' | 'SouthTowerXX' ; XX = 18, 21
                                 % 2013: 'rod13'  (prefix of the saved .mat)
 

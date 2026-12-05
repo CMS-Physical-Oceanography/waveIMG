@@ -1,9 +1,9 @@
-%% relErr_depth_multi.m
+%% relErr_depth_bathyVar.m
 % Relative depth error vs survey depth for many runs on one figure.
-%   light solid  = raw celerity, one line per run
-%   light dashed = PIV-corrected celerity, one line per run (only runs with PIV)
-%   bold lines   = linear regression through every run's depth-binned means
-% Second figure: one subplot per run for diagnosing good/bad runs.
+%   faded dots = each run's points, colored by that run's bathymetric variance
+%                o = raw celerity,  ^ = PIV-corrected celerity (edge color = method)
+%   bold lines = linear regression through EVERY 5x5 m bin point of all runs
+%                (independent of pointMode, which only controls what is drawn)
 
 warning('off', 'MATLAB:table:ModifiedAndSavedVarnames')   % tide csv headers
 
@@ -11,22 +11,28 @@ warning('off', 'MATLAB:table:ModifiedAndSavedVarnames')   % tide csv headers
 % 'camera_yyyymmdd_hhmm' -> that camera only
 % 'yyyymmdd_hhmm'        -> every camera with a mat file at that date/hour
 runList = {
-    % 'rod13_20130924_1500'
-    % 'rod13_20130925_1600'
-    % 'rod13_20131001_1100'
-    % 'rod13_20131002_1200'
-    % 'rod13_20131002_1400'
-    % 'rod13_20131021_1500'
-    % 'rod13_20131022_1600'
-    % 'NorthTower21_20210829_1300'
-    % 'NorthTower21_20210904_1600'
+    'rod13_20130924_1500'
+    'rod13_20130925_1600'
+    'rod13_20131001_1100'
+    'rod13_20131002_1200'
+    'rod13_20131021_1500'
     % 'NorthTower22_20221008_1030'
-    'SouthTower21_20210829_1300' % south tower runs not synced or sumn
-    'SouthTower21_20210904_1600'
     };
 
+% bathymetric variance per run, keyed 'yyyymmdd_hhmm'
+bathyVar = containers.Map( ...
+    {'20130924_1500','20130925_1600','20131001_1100','20131002_1200','20131021_1500','20221008_1030'}, ...
+    {0.010,           0.013,           0.061,           0.124,           0.055,           0.026});
+
+pointMode = 'all';       % dots drawn: 'all' = every 5x5 m bin, 'binned' = depth-binned means
+                         % (does NOT affect the regression)
+dotSize   = 8;           % scatter dot size
+dotAlpha  = 0.8;        % fade for the scatter dots
+dotEdgeLW = 0.5;         % dot outline width (method color)
+legSize   = 40;          % marker size in the legend only
+cmap      = parula(256);
+
 maxDayOffset = 1;        % bathy search: same day first, then up to +/- this many days
-lineMode     = 'fit';    % per-run line: 'fit' (best-fit line) or 'mean' (mean-by-depth curve)
 
 cfg.bin_size   = 5;            % m
 cfg.min_pts    = 3;            % min survey pts per bin
@@ -35,8 +41,12 @@ cfg.g          = 9.81;
 cfg.piv_bin    = minutes(2);
 cfg.piv_pad    = minutes(10);
 cfg.piv_u_sign = -1;           % flips raw PIV u to FRF x (onshore +)
-cfg.depthBins  = 0.5:0.25:3;  % depth bin centers for the mean-by-depth curve
+cfg.depthBins  = 0.5:0.25:3;   % depth bin centers for the mean-by-depth curve
 cfg.depthHalf  = 0.125;
+
+% depth window for the regression (same range the depth bins cover)
+fitLo = cfg.depthBins(1)   - cfg.depthHalf;
+fitHi = cfg.depthBins(end) + cfg.depthHalf;
 
 %% paths
 dataRoot    = '/Users/prezleystrait/Library/CloudStorage/OneDrive-UNC-Wilmington/rips_onedrive/NSF_Eddies';
@@ -70,9 +80,14 @@ if isempty(runs); error('No mat files found for any entry in runList.'); end
 
 %% process each run
 pivCache = containers.Map('KeyType','char','ValueType','any');
-res = struct('name',{},'survey',{},'dayOff',{},'hasPIV',{},'xr',{},'yr',{},'xa',{},'ya',{},'depth',{},'err_raw',{},'err_adj',{});
+res = struct('name',{},'survey',{},'dayOff',{},'hasPIV',{},'bvar',{}, ...
+    'xr',{},'yr',{},'xa',{},'ya',{},'depth',{},'err_raw',{},'err_adj',{});
 for k = 1:numel(runs)
     R = runs(k);
+    key = [R.date '_' R.hhmm];
+    if ~isKey(bathyVar, key)
+        warning('No bathy variance for %s; skipping', R.name);  continue
+    end
     try
         fprintf('\n--- %s ---\n', R.name);
         yrStr = R.date(1:4);
@@ -118,7 +133,7 @@ for k = 1:numel(runs)
         [xa, ya] = depthBinMeans(depth, err_adj, cfg);
 
         res(end+1) = struct('name',R.name, 'survey',surveyFile, 'dayOff',dayOff, ...
-            'hasPIV',~isempty(P), 'xr',xr, 'yr',yr, 'xa',xa, 'ya',ya, ...
+            'hasPIV',~isempty(P), 'bvar',bathyVar(key), 'xr',xr, 'yr',yr, 'xa',xa, 'ya',ya, ...
             'depth',depth, 'err_raw',err_raw, 'err_adj',err_adj); %#ok<SAGROW>
     catch ME
         warning('Skipping %s: %s', R.name, ME.message);
@@ -126,168 +141,110 @@ for k = 1:numel(runs)
 end
 if isempty(res); error('No runs processed.'); end
 
-%% figure
-col_raw = [0.10 0.30 0.80];   col_adj = [0.80 0.30 0.05];
-lighten = @(c) c + 0.6*(1 - c);
-figure('Color','w'); hold on
-
-h_run_raw = gobjects(0);  h_run_adj = gobjects(0);
+%% regression points: every 5x5 m bin of every run (independent of pointMode)
+Xr = [];  Yr = [];  Xa = [];  Ya = [];
 for k = 1:numel(res)
-    h = plotRunLine(res(k).xr, res(k).yr, lineMode, '-', lighten(col_raw));
-    if ~isempty(h); h_run_raw(end+1) = h; end 
+    [x, y] = getPts(res(k), 'raw', 'all');
+    in = x >= fitLo & x <= fitHi;
+    Xr = [Xr; x(in)];  Yr = [Yr; y(in)]; %#ok<AGROW>
     if res(k).hasPIV
-        h = plotRunLine(res(k).xa, res(k).ya, lineMode, '-', lighten(col_adj));
-        if ~isempty(h); h_run_adj(end+1) = h; end 
+        [x, y] = getPts(res(k), 'adj', 'all');
+        in = x >= fitLo & x <= fitHi;
+        Xa = [Xa; x(in)];  Ya = [Ya; y(in)]; %#ok<AGROW>
+    end
+end
+hasAdj = numel(Xa) >= 2;
+
+p_raw = linFit(Xr, Yr);
+if hasAdj; p_adj = linFit(Xa, Ya); end
+
+%% figure
+col_raw = [0.80 0.30 0.05];   col_adj = [0.10 0.30 0.80];   % raw = orange, PIV = blue
+figure('Color','w'); ax = gca; hold(ax,'on')
+colormap(ax, cmap)
+vAll = [res.bvar];
+caxis(ax, [min(vAll) max(vAll)])
+
+% faded scatter dots, colored by run bathy variance
+for k = 1:numel(res)
+    [x, y] = getPts(res(k), 'raw', pointMode);
+    if ~isempty(x)
+        scatter(ax, x, y, dotSize, res(k).bvar*ones(size(x)), 'o', 'filled', ...
+            'MarkerFaceAlpha', dotAlpha, 'MarkerEdgeColor', col_raw, 'MarkerEdgeAlpha', dotAlpha, ...
+            'LineWidth', dotEdgeLW, 'HandleVisibility','off');
+    end
+    if res(k).hasPIV
+        [x, y] = getPts(res(k), 'adj', pointMode);
+        if ~isempty(x)
+            scatter(ax, x, y, dotSize, res(k).bvar*ones(size(x)), '+', 'filled', ...
+                'MarkerFaceAlpha', dotAlpha, 'MarkerEdgeColor', col_adj, 'MarkerEdgeAlpha', dotAlpha, ...
+                'LineWidth', dotEdgeLW, 'HandleVisibility','off');
+        end
     end
 end
 
-% pooled regression through every run's depth-binned means
-Xr = [res.xr];  Yr = [res.yr];
-[p_raw, R2_raw] = linFit(Xr, Yr);
+% regression lines (white halo so they sit on top of the dots)
 xx = [min(Xr) max(Xr)];
-h_fit_raw = plot(xx, polyval(p_raw, xx), '-', 'Color', col_raw, 'LineWidth', 3);
-leg_h = [h_run_raw(1), h_fit_raw];
-leg_s = {sprintf('Raw: individual runs (n = %d)', numel(h_run_raw)), 'Raw: linear regression'};
-
-hasAdj = any([res.hasPIV]);
+plot(ax, xx, polyval(p_raw, xx), '-', 'Color', 'w',     'LineWidth', 5.5, 'HandleVisibility','off');
+plot(ax, xx, polyval(p_raw, xx), '-', 'Color', col_raw, 'LineWidth', 3,   'HandleVisibility','off');
 if hasAdj
-    Xa = [res.xa];  Ya = [res.ya];
-    [p_adj, R2_adj] = linFit(Xa, Ya);
     xx = [min(Xa) max(Xa)];
-    h_fit_adj = plot(xx, polyval(p_adj, xx), '-', 'Color', col_adj, 'LineWidth', 3);
-    leg_h = [leg_h, h_run_adj(1), h_fit_adj];
-    leg_s = [leg_s, {sprintf('PIV: individual runs (n = %d)', numel(h_run_adj)), 'PIV: linear regression'}];
+    plot(ax, xx, polyval(p_adj, xx), '-', 'Color', 'w',     'LineWidth', 5.5, 'HandleVisibility','off');
+    plot(ax, xx, polyval(p_adj, xx), '-', 'Color', col_adj, 'LineWidth', 3,   'HandleVisibility','off');
 end
 
-yline(0,'k-', 'HandleVisibility','off')
-xlabel('Survey Depth [m]')
-yL = ylabel('$\epsilon$ / h'); yL.Interpreter = 'latex';
-title('Relative Depth Error vs. Survey Depth (all runs)', 'FontSize', 15)
-grid minor; box on
-xlim([cfg.depthBins(1) cfg.depthBins(end)]); ylim([-0.8 0.8])
+% legend: marker shapes only
+h_mk_raw = scatter(ax, NaN, NaN, legSize, [0.6 0.6 0.6], 'o', 'filled', 'MarkerEdgeColor', col_raw, 'LineWidth', 1);
+leg_h = h_mk_raw;
+leg_s = {sprintf('Raw: runs (n = %d)', numel(res))};
+if hasAdj
+    h_mk_adj = scatter(ax, NaN, NaN, legSize, [0.6 0.6 0.6], '+', 'filled', 'MarkerEdgeColor', col_adj, 'LineWidth', 1);
+    leg_h = [leg_h, h_mk_adj];
+    leg_s = [leg_s, {sprintf('PIV: runs (n = %d)', sum([res.hasPIV]))}];
+end
+
+yline(ax, 0, 'k-', 'HandleVisibility','off')
+xlabel(ax, 'Survey Depth [m]')
+yL = ylabel(ax, '$\epsilon$ / h'); yL.Interpreter = 'latex';
+title(ax, 'Relative Depth Error vs. Survey Depth (all runs)', 'FontSize', 15)
+grid(ax,'minor'); box(ax,'on')
+xlim(ax, [cfg.depthBins(1) cfg.depthBins(end)]); ylim(ax, [-0.8 0.8])
 legend(leg_h, leg_s, 'Location','northeast')
 
-text(0.98, 0.09, sprintf('Raw: \\epsilon/h = %.3f h %+.3f   (R^2 = %.2f)', p_raw(1), p_raw(2), R2_raw), ...
+cb = colorbar(ax);
+cb.Label.String = 'Bathymetric Variance [m^2]';
+cb.Label.FontSize = 12;
+
+text(ax, 0.98, 0.09, sprintf('Raw slope = %.3f m^{-1}', p_raw(1)), ...
     'Units','normalized', 'HorizontalAlignment','right', 'Color',col_raw, 'FontSize',12, 'FontWeight','bold')
 if hasAdj
-    text(0.98, 0.04, sprintf('PIV: \\epsilon/h = %.3f h %+.3f   (R^2 = %.2f)', p_adj(1), p_adj(2), R2_adj), ...
+    text(ax, 0.98, 0.04, sprintf('PIV slope = %.3f m^{-1}', p_adj(1)), ...
         'Units','normalized', 'HorizontalAlignment','right', 'Color',col_adj, 'FontSize',12, 'FontWeight','bold')
 end
 
 %% summary
-fprintf('\n%-32s %-6s %-5s %s\n', 'run', 'dayOff', 'PIV', 'survey');
+fprintf('\n%-32s %-6s %-5s %-8s %s\n', 'run', 'dayOff', 'PIV', 'bathVar', 'survey');
 for k = 1:numel(res)
     [~, sn, se] = fileparts(res(k).survey);
-    fprintf('%-32s %+-6d %-5s %s\n', res(k).name, res(k).dayOff, string(res(k).hasPIV), [sn se]);
+    fprintf('%-32s %+-6d %-5s %-8.3f %s\n', res(k).name, res(k).dayOff, string(res(k).hasPIV), res(k).bvar, [sn se]);
 end
-fprintf('\nRaw regression: eps/h = %.4f h %+.4f (R^2 = %.3f)\n', p_raw(1), p_raw(2), R2_raw);
-if hasAdj; fprintf('PIV regression: eps/h = %.4f h %+.4f (R^2 = %.3f)\n', p_adj(1), p_adj(2), R2_adj); end
-
-%% diagnostic figure: one subplot per run
-nRun = numel(res);
-nCol = ceil(sqrt(nRun));  nRow = ceil(nRun / nCol);
-figure;
-tl = tiledlayout(nRow, nCol, 'TileSpacing','compact', 'Padding','compact');
-for k = 1:nRun
-    ax = nexttile; hold(ax,'on')
-    r = res(k);
-
-    % individual 5x5 m bins
-    plot(ax, r.depth, r.err_raw, '.', 'Color', lighten(col_raw), 'MarkerSize', 6, 'HandleVisibility','off');
-    if r.hasPIV
-        plot(ax, r.depth, r.err_adj, '.', 'Color', lighten(col_adj), 'MarkerSize', 6, 'HandleVisibility','off');
-    end
-
-    % depth-binned means + per-run fit
-    lbl = {};
-    if numel(r.xr) >= 2
-        [pr, R2r] = linFit(r.xr, r.yr);
-        plot(ax, r.xr, r.yr, 'o', 'Color', col_raw, 'MarkerFaceColor', col_raw, 'MarkerSize', 4, 'HandleVisibility','off');
-        plot(ax, r.xr([1 end]), polyval(pr, r.xr([1 end])), '-', 'Color', col_raw, 'LineWidth', 1.5, 'HandleVisibility','off');
-        lbl{end+1} = sprintf('\\color[rgb]{%.2f %.2f %.2f}raw: m = %.2f, R^2 = %.2f, |\\epsilon/h| = %.2f', ...
-            col_raw, pr(1), R2r, mean(abs(r.yr)));
-    end
-    if r.hasPIV && numel(r.xa) >= 2
-        [pa, R2a] = linFit(r.xa, r.ya);
-        plot(ax, r.xa, r.ya, 's', 'Color', col_adj, 'MarkerFaceColor', col_adj, 'MarkerSize', 4, 'HandleVisibility','off');
-        plot(ax, r.xa([1 end]), polyval(pa, r.xa([1 end])), '-', 'Color', col_adj, 'LineWidth', 1.5, 'HandleVisibility','off');
-        lbl{end+1} = sprintf('\\color[rgb]{%.2f %.2f %.2f}PIV: m = %.2f, R^2 = %.2f, |\\epsilon/h| = %.2f', ...
-            col_adj, pa(1), R2a, mean(abs(r.ya)));
-    end
-    if isempty(lbl); lbl = {'< 2 depth bins -- no fit'}; end
-
-    yline(ax, 0, 'k:')
-    text(ax, 0.02, 0.04, strjoin(lbl, '\n'), 'Units','normalized', 'VerticalAlignment','bottom', ...
-        'FontSize', 8, 'FontWeight','bold', 'BackgroundColor', [1 1 1 0.7])
-    [~, sn] = fileparts(r.survey);
-    title(ax, {r.name, sprintf('survey %s (%+d d)%s', regexp(sn,'\d{8}','match','once'), r.dayOff, ...
-        repmat(' -- no PIV', 1, ~r.hasPIV))}, 'FontSize', 9, 'Interpreter','none')
-    grid(ax,'minor'); box(ax,'on')
-    xlim(ax, [cfg.depthBins(1) cfg.depthBins(end)]); ylim(ax, [-1 1])
-end
-xlabel(tl, 'Survey Depth [m]')
-ylabel(tl, '$\epsilon$ / h', 'Interpreter','latex')
-title(tl, 'Relative Depth Error by Run')
-
-
-% %% relative depth error figures split by year group
-% yrGroups   = { {'2013'}, {'2021','2022'} };
-% grpLabels  = { '2013', '2021/2022' };
-% runYears   = cellfun(@(s) s(1:4), regexp({res.name}, '\d{8}', 'match', 'once'), 'UniformOutput', false);
-% 
-% for g = 1:numel(yrGroups)
-%     rg = res(ismember(runYears, yrGroups{g}));
-%     if isempty(rg); fprintf('No processed runs for %s; skipping its figure\n', grpLabels{g}); continue; end
-% 
-%     figure('Color','w'); hold on
-%     hr = gobjects(0);  ha = gobjects(0);
-%     for k = 1:numel(rg)
-%         h = plotRunLine(rg(k).xr, rg(k).yr, lineMode, '-', lighten(col_raw));
-%         if ~isempty(h); hr(end+1) = h; end %#ok<SAGROW>
-%         if rg(k).hasPIV
-%             h = plotRunLine(rg(k).xa, rg(k).ya, lineMode, '-', lighten(col_adj));
-%             if ~isempty(h); ha(end+1) = h; end %#ok<SAGROW>
-%         end
-%     end
-% 
-%     lh = gobjects(0);  ls = {};
-%     Xr = [rg.xr];  Yr = [rg.yr];
-%     if numel(Xr) >= 2
-%         [pr, R2r] = linFit(Xr, Yr);
-%         xx = [min(Xr) max(Xr)];
-%         hf = plot(xx, polyval(pr, xx), '-', 'Color', col_raw, 'LineWidth', 3);
-%         if ~isempty(hr); lh(end+1) = hr(1); ls{end+1} = sprintf('Raw: individual runs (n = %d)', numel(hr)); end
-%         lh(end+1) = hf;  ls{end+1} = 'Raw: linear regression';
-%         text(0.98, 0.09, sprintf('Raw: \\epsilon/h = %.3f h %+.3f   (R^2 = %.2f)', pr(1), pr(2), R2r), ...
-%             'Units','normalized', 'HorizontalAlignment','right', 'Color',col_raw, 'FontSize',12, 'FontWeight','bold')
-%         fprintf('%s raw regression: eps/h = %.4f h %+.4f (R^2 = %.3f)\n', grpLabels{g}, pr(1), pr(2), R2r);
-%     end
-% 
-%     if any([rg.hasPIV])
-%         Xa = [rg.xa];  Ya = [rg.ya];
-%         if numel(Xa) >= 2
-%             [pa, R2a] = linFit(Xa, Ya);
-%             xx = [min(Xa) max(Xa)];
-%             hf = plot(xx, polyval(pa, xx), '-', 'Color', col_adj, 'LineWidth', 3);
-%             if ~isempty(ha); lh(end+1) = ha(1); ls{end+1} = sprintf('PIV: individual runs (n = %d)', numel(ha)); end
-%             lh(end+1) = hf;  ls{end+1} = 'PIV: linear regression';
-%             text(0.98, 0.04, sprintf('PIV: \\epsilon/h = %.3f h %+.3f   (R^2 = %.2f)', pa(1), pa(2), R2a), ...
-%                 'Units','normalized', 'HorizontalAlignment','right', 'Color',col_adj, 'FontSize',12, 'FontWeight','bold')
-%             fprintf('%s PIV regression: eps/h = %.4f h %+.4f (R^2 = %.3f)\n', grpLabels{g}, pa(1), pa(2), R2a);
-%         end
-%     end
-% 
-%     yline(0,'k--', 'HandleVisibility','off')
-%     xlabel('Survey Depth [m]')
-%     yL = ylabel('$\epsilon$ / h'); yL.Interpreter = 'latex';
-%     title(sprintf('Relative Depth Error vs. Survey Depth (%s)', grpLabels{g}), 'FontSize', 15)
-%     grid minor; box on
-%     xlim([cfg.depthBins(1) cfg.depthBins(end)]); ylim([-0.8 0.8])
-%     if ~isempty(lh); legend(lh, ls, 'Location','northeast'); end
-% end
+fprintf('\nRaw regression slope: %.4f  (%d bin points)\n', p_raw(1), numel(Xr));
+if hasAdj; fprintf('PIV regression slope: %.4f  (%d bin points)\n', p_adj(1), numel(Xa)); end
 
 
 %% ===================== local functions =====================
+function [x, y] = getPts(r, which, mode)
+    if strcmp(mode, 'all')
+        x = r.depth;
+        if strcmp(which,'raw'); y = r.err_raw; else; y = r.err_adj; end
+        ok = ~isnan(x) & ~isnan(y);
+        x = x(ok);  y = y(ok);
+    else
+        if strcmp(which,'raw'); x = r.xr; y = r.yr; else; x = r.xa; y = r.ya; end
+    end
+    x = x(:);  y = y(:);
+end
+
 function [f, dayOff] = findSurvey(surveyDir, runDate, maxOff)
     L = [dir(fullfile(surveyDir,'*.xyz')); dir(fullfile(surveyDir,'*.csv'))];
     L = L(~contains({L.name}, '['));                      % skip duplicate downloads like name[28].csv
@@ -405,18 +362,6 @@ function [xm, ym] = depthBinMeans(depth, err, cfg)
     end
 end
 
-function h = plotRunLine(x, y, mode, ls, col)
-    h = [];
-    if numel(x) < 2; return; end
-    if strcmp(mode,'fit')
-        p = polyfit(x, y, 1);
-        h = plot(x([1 end]), polyval(p, x([1 end])), ls, 'Color', col, 'LineWidth', 1.2);
-    else
-        h = plot(x, y, ls, 'Color', col, 'LineWidth', 1.2);
-    end
-end
-
-function [p, R2] = linFit(x, y)
-    p  = polyfit(x, y, 1);
-    R2 = 1 - sum((y - polyval(p,x)).^2) / sum((y - mean(y)).^2);
+function p = linFit(x, y)
+    p = polyfit(x, y, 1);
 end

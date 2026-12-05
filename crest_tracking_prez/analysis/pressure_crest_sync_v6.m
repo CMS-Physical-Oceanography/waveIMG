@@ -14,12 +14,12 @@ hourStr    = '1100';         % hhmm
 camID      = 'rod13';
 camera     = 'rod13';        % prefix of the saved MAIN_FLOW .mat ('rod13', 'NorthTower21', ...)
 tStart     = 0;             % s after the top of the hour (stamp clock)
-tDur       = 500;            % s to animate
+tDur       = 100;            % s to animate
 localTZ    = 'America/New_York';   % the clock burned into the video (EDT in Oct 2013)
 saveVideo  = false;          % true = write the animation to an mp4 in tempdir
 playSpeed  = 1;              % on-screen speed when not saving (1 = real time)
 
-animSensor = 23;             % sensor whose pressure is animated
+animSensor = 52;             % sensor whose pressure is animated
 zoomHalf   = 50;             % m, cross-shore half-width around the sensor ([] = whole grid)
 zoomHalfY  = 150;            % m, alongshore half-height ([] = same as zoomHalf)
 Tcut       = 30;             % s, pressure high-pass cutoff ([] = only the mean removed)
@@ -219,8 +219,11 @@ hC(1) = plot(axF, nan, nan, 'r.', 'MarkerSize', 10);
 hC(2) = plot(axQ, nan, nan, 'r.', 'MarkerSize', 10);
 title(axQ, 'CNN probability + crest pts', 'FontWeight', 'normal')
 
-axP = nexttile(tl, 3, [1 2]);  hold(axP, 'on')
+axP = nexttile(tl, 3, [1 2]);
 plot(axP, o.tP, o.eta, 'Color', [.85 .85 .85])                     % whole record (light) ...
+[~, ix] = min(abs(X - o.x));   [~, iy] = min(abs(Y - o.y)); 
+plot(axP,tF,double(squeeze(FR(iy,ix,:)))/255-0.25,'r'), hold(axP, 'on')
+plot(axP,tF,squeeze(PR(iy,ix,:)),'b')
 hE  = plot(axP, nan, nan, 'k', 'LineWidth', 1);                     % ... drawn in black up to "now"
 hB  = plot(axP, nan, nan, '-', 'Color', [1 .5 .5]);                 % crest points seen at the sensor so far
 ylP = [min(o.eta) max(o.eta)] * 1.1;
@@ -256,8 +259,8 @@ if ~isempty(vw2); close(vw2); fprintf('Saved %s\n', fullfile(vw2.Path, vw2.Filen
 
 %% DIAGNOSTIC: P(breaking) at the sensor vs pressure (stamp clock, optional lag on pressure)
 %   Uses the CNN maps already computed for the animation (PR, tF), so the window is tStart to tStart+tDur.
-rP   = 1.5;                                                         % m, radius for the area-averaged probability
-lagP = 3.5;                                                           % s, shift added to the pressure time axis
+rP   = 3;                                                           % m, radius for the area-averaged probability
+lagP = 0;%was 4.5                                                           % s, shift added to the pressure time axis
                                                                     %    + = pressure drawn LATER, - = EARLIER
 if o.x < X(1) || o.x > X(end) || o.y < Y(1) || o.y > Y(end)
     error('p%02d (x = %.1f, y = %.1f) is outside the camera grid', animSensor, o.x, o.y);
@@ -278,16 +281,19 @@ yyaxis(ax, 'left')
 h1 = plot(ax, tPlag(kP), o.eta(kP), 'k', 'LineWidth', 1);
 ylabel(ax, '\eta [m]  (high-passed)')
 yyaxis(ax, 'right')
+plot(ax,tF,double(squeeze(FR(iy,ix,:)))/255,'r'), hold(ax,'on')
 h2 = plot(ax, tF, pPix, '-',  'Color', [0 .45 .74], 'LineWidth', 1.2);
-h3 = plot(ax, tF, pAvg, '--', 'Color', [.3 .75 .93], 'LineWidth', 0.8);
-h4 = plot(ax, [nearD; NaN], [0.98*ones(numel(nearD), 1); NaN], 'r|', 'MarkerSize', 8);   % NaN keeps one handle if empty
+% h3 = plot(ax, tF, pAvg, '--', 'Color', [.3 .75 .93], 'LineWidth', 0.8);
+% h4 = plot(ax, [nearD; NaN], [0.98*ones(numel(nearD), 1); NaN], 'r|', 'MarkerSize', 8);   % NaN keeps one handle if empty
 ylim(ax, [0 1]);  ylabel(ax, 'P(breaking)')
 ax.YAxis(1).Color = 'k';  ax.YAxis(2).Color = [0 .45 .74];
 xlim(ax, [tStart tEnd]);  grid(ax, 'on');  box(ax, 'on')
 xlabel(ax, sprintf('s after top of hour (video on stamp clock; pressure shifted by %+.2f s)', lagP))
-legend(ax, [h1 h2 h3 h4], {sprintf('\\eta (lag %+.2f s)', lagP), 'P at sensor pixel', ...
-    sprintf('P mean within %g m', rP), 'crest pt at sensor'}, 'Location', 'northeast')
+% legend(ax, [h1 h2 h3], {sprintf('\\eta (lag %+.2f s)', lagP), 'P at sensor pixel', ...
+%     sprintf('P mean within %g m', rP), }, 'Location', 'northeast')
 title(ax, sprintf('p%02d (x = %.1f, y = %.1f)   pressure lag = %+.2f s', animSensor, o.x, o.y, lagP), 'FontWeight', 'normal')
+
+% xlim([895 950]);
 
 %% ===================================== local functions =====================================
 
